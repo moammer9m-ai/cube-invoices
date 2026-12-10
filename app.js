@@ -3,13 +3,14 @@
 (function () {
   "use strict";
   const D = window.CubeDoc;
-  const KEY = "cube-invoices-v1", ZKEY = "cube-invoices-zain", VERSION = "1.1";
+  const KEY = "cube-invoices-v1", ZKEY = "cube-invoices-zain", VERSION = "1.2";
   const MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
   const DEF_COMPANY = {
     nameAr: "شركة بُعد للتجارة والأعمال", nameEn: "BOAD Trade & Business SPC", cr: "1590517",
     cityAr: "مسقط · سلطنة عُمان", cityEn: "Muscat · Sultanate of Oman",
     phone: "+968 7747 7431", email: "cubecre1@gmail.com", insta: "cube.cre",
-    bank: "", accName: "", accNo: "", signAr: "معمر موسى البطاشي", signEn: "Maamar Moosa Albattashi",
+    bank: "", accName: "", accNo: "", meBank: "", meAccName: "", meAccNo: "",
+    signAr: "معمر موسى البطاشي", signEn: "Maamar Moosa Albattashi",
   };
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -56,6 +57,18 @@
   const total = (i) => D.total(i);
   const hasDocs = (i) => (i.items || []).some((x) => (x.tAr || "").trim());
   const clientName = (c) => (c ? c.ar || c.en || "" : "");
+  /* which bank account an invoice is paid into: the company's ("co"), his own ("me") or one typed for it ("x") */
+  const ACC_KEYS = { co: ["bank", "accName", "accNo"], me: ["meBank", "meAccName", "meAccNo"] };
+  const ACC_LABEL = { co: "حساب الشركة", me: "حسابي الشخصي", x: "حساب آخر" };
+  function accOf(rec) {
+    const id = (rec && rec.acc) || "co";
+    if (id === "x" && rec.accX) return { id, bank: rec.accX.bank || "", accName: rec.accX.accName || "", accNo: rec.accX.accNo || "" };
+    const k = ACC_KEYS[id === "me" ? "me" : "co"], co = S.company;
+    return { id: id === "me" ? "me" : "co", bank: co[k[0]] || "", accName: co[k[1]] || "", accNo: co[k[2]] || "" };
+  }
+  const accReady = (a) => !!(a.bank && a.accName && a.accNo);
+  const accSub = (a) => (accReady(a) ? a.bank + " · " + a.accNo : "");
+  const coFor = (rec) => { const a = accOf(rec); return Object.assign({}, S.company, { bank: a.bank, accName: a.accName, accNo: a.accNo }); };
   function toNum(s) {
     s = String(s == null ? "" : s).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
       .replace(/[٫,]/g, ".").replace(/[^\d.]/g, "");
@@ -214,6 +227,7 @@
       '<div class="cell"><span class="k">تاريخ الإصدار</span><span class="v">' + esc(D.fmtDate(i.issueDate, "ar")) + "</span></div>" +
       (D.baisa(i.discount) > 0 ? '<div class="cell"><span class="k">قبل الخصم</span><span class="v" dir="ltr">' + moneyUI(D.baisa(i.amount)) + "</span></div>" +
         '<div class="cell"><span class="k">الخصم</span><span class="v" dir="ltr">−' + moneyUI(D.baisa(i.discount)) + "</span></div>" : "") +
+      (docs ? '<div class="cell"><span class="k">الحساب البنكي</span><span class="v">' + esc(ACC_LABEL[accOf(i).id] || "") + "</span></div>" : "") +
       "</div></div>" +
       (docs ? '<div class="group"><div class="gh">الفاتورة</div><div class="thumb-wrap"><div class="thumb" id="d-thumb" data-act="view"></div><small>اضغط للتكبير</small>' +
         '<div class="warn" id="d-warn" hidden>الكلام أطول من صفحة وحدة. اختصر التفاصيل شوي عشان ما ينقص شي من الملف.</div></div></div>' : "") +
@@ -221,7 +235,7 @@
       '<div class="foot-space"></div>';
     if (docs) {
       const box = $("#d-thumb");
-      const r = scaleInto(box, D.render(i, c, S.company, "invoice", cur.lang, { zain: zainOK }));
+      const r = scaleInto(box, D.render(i, c, coFor(i), "invoice", cur.lang, { zain: zainOK }));
       overflowCheck(r.doc, $("#d-warn"));
       requestAnimationFrame(r.fit);
     }
@@ -232,7 +246,7 @@
   function sharePDF(i, kind, lang) {
     const c = client(i.clientId);
     const area = $("#print");
-    area.innerHTML = D.render(i, c, S.company, kind, lang, { zain: zainOK });
+    area.innerHTML = D.render(i, c, coFor(i), kind, lang, { zain: zainOK });
     document.title = D.fileName(i, c, kind, lang);
     const doc = area.firstElementChild;
     const go = () => { try { window.print(); } catch (e) { toast("ما انفتحت الطباعة"); } };
@@ -256,7 +270,7 @@
     const body = $("#vw-body");
     body.innerHTML = '<div class="thumb" style="max-width:820px"></div>';
     $("#viewer").inert = false; $("#viewer").classList.add("on");
-    requestAnimationFrame(() => { const r = scaleInto(body.firstElementChild, D.render(i, c, S.company, kind, cur.lang, { zain: zainOK })); requestAnimationFrame(r.fit); });
+    requestAnimationFrame(() => { const r = scaleInto(body.firstElementChild, D.render(i, c, coFor(i), kind, cur.lang, { zain: zainOK })); requestAnimationFrame(r.fit); });
   }
 
   /* ---------- form ---------- */
@@ -271,6 +285,7 @@
       items: base && base.items && base.items.length ? base.items : [{ tAr: "", dAr: "", tEn: "", dEn: "" }],
       amount: base ? base.amount : "", discount: base && base.discount ? base.discount : "",
       payPlan: base ? base.payPlan || "once" : "once",
+      acc: base ? accOf(base).id : "co", accX: base && base.accX ? Object.assign({}, base.accX) : null,
       noteAr: base ? base.noteAr || "" : "", noteEn: base ? base.noteEn || "" : "",
       english: base ? !!(base.titleEn || (base.items || []).some((x) => x.tEn)) : false,
     };
@@ -334,6 +349,8 @@
       prow("discount", "الخصم", disc > 0 ? moneyUI(D.baisa(disc)) : "", "", "بدون خصم", { soft: true }) + "</div>" +
       '<div class="gf" id="f-total"></div></div>' +
 
+      '<div class="fgroup"><div class="card">' + accRow() + "</div></div>" +
+
       '<div class="fgroup"><div class="gh">الدفع في عرض السعر</div><div class="seg" id="f-plan" style="margin:0;grid-template-columns:1fr 1fr"><button data-plan="once" class="' + (d.payPlan !== "half" ? "on" : "") +
       '">دفعة وحدة</button><button data-plan="half" class="' + (d.payPlan === "half" ? "on" : "") + '">نص مقدّم ونص بعدين</button></div></div>' +
 
@@ -343,6 +360,10 @@
       "><i></i></label></div>" +
       '<div class="gf">' + (d.english ? "الخيارات الجاهزة فيها الإنجليزي. اللي تكتبه بنفسك من «أخرى» اكتب له الإنجليزي بعد." : "فعّلها إذا العميل يبغى الفاتورة بالإنجليزي.") + "</div></div>";
     updateTotal();
+  }
+  function accRow() {
+    const a = accOf(draft);
+    return prow("acc", "الحساب البنكي في الفاتورة", esc(ACC_LABEL[a.id]), accReady(a) ? accSub(a) : "ناقص — اضغط وكمّله", "", { miss: !accReady(a) });
   }
   function previewNo() {
     const e = editingId && inv(editingId);
@@ -377,6 +398,7 @@
     const amount = toNum(d.amount), discount = toNum(d.discount);
     if (!(amount > 0)) { toast("اكتب المبلغ"); return; }
     if (discount >= amount) { toast("الخصم أكبر من المبلغ"); return; }
+    if (!accReady(accOf(d))) { toast("الحساب البنكي ناقص — اضغط عليه وكمّله"); return; }
     let items = d.items.map((x) => ({ tAr: (x.tAr || "").trim(), dAr: (x.dAr || "").trim(), tEn: d.english ? (x.tEn || "").trim() : "", dEn: d.english ? (x.dEn || "").trim() : "" }))
       .filter((x) => x.tAr || x.dAr || x.tEn);
     items.forEach((x) => { if (!x.tAr) x.tAr = title; });
@@ -388,7 +410,9 @@
       clientId: cid, titleAr: title, titleEn: d.english ? d.titleEn.trim() : "", workDate, items,
       amount, discount: discount > 0 ? discount : 0, payPlan: d.payPlan === "half" ? "half" : "once",
       noteAr: d.noteAr.trim(), noteEn: d.english ? d.noteEn.trim() : "", updatedAt: nowISO(),
+      acc: accOf(d).id,
     });
+    if (rec.acc === "x") rec.accX = Object.assign({}, d.accX); else delete rec.accX;
     if (rec.imported && hasDocs(rec)) delete rec.imported;
     if (dateChanged) rec.no = nextNo(workDate, rec.id);
     if (!editingId) S.invoices.push(rec);
@@ -405,14 +429,18 @@
   function renderSettings() {
     const co = S.company;
     const used = new Set(S.invoices.map((i) => i.clientId));
-    const bank = BANKS.find(([, en]) => en === co.bank);
     const city = (co.cityAr || "").replace(/\s*·\s*سلطنة عُمان$/, "");
+    const accGroup = (id, head, foot) => {
+      const [kb, kn, kno] = ACC_KEYS[id], bank = BANKS.find(([, en]) => en === co[kb]);
+      return '<div class="fgroup"><div class="gh">' + head + '</div><div class="card">' +
+        prow("co." + kb, "البنك", esc(bank ? bank[0] : co[kb]), bank ? bank[1] : "", "اختر البنك") +
+        prow("co." + kn, "اسم الحساب", co[kn] ? '<span dir="ltr">' + esc(co[kn]) + "</span>" : "", "", "اختر") +
+        prow("co." + kno, "رقم الحساب", co[kno] ? '<span dir="ltr">' + esc(co[kno]) + "</span>" : "", "", "اكتب الرقم") +
+        "</div>" + (foot ? '<div class="gf">' + foot + "</div>" : "") + "</div>";
+    };
     $("#st-body").innerHTML =
-      '<div class="fgroup"><div class="gh">الحساب البنكي — يطلع في الفاتورة</div><div class="card">' +
-      prow("co.bank", "البنك", esc(bank ? bank[0] : co.bank), bank ? bank[1] : "", "اختر البنك") +
-      prow("co.accName", "اسم الحساب", co.accName ? '<span dir="ltr">' + esc(co.accName) + "</span>" : "", "", "اختر") +
-      prow("co.accNo", "رقم الحساب", co.accNo ? '<span dir="ltr">' + esc(co.accNo) + "</span>" : "", "", "اكتب الرقم") +
-      "</div>" + (co.accNo ? "" : '<div class="gf">أسهل شي: استورد «ملف بيانات مكعب» من تحت ويتعبّى كل شي بروحه.</div>') + "</div>" +
+      accGroup("co", "حساب الشركة", co.accNo ? "" : "أسهل شي: استورد «ملف بيانات مكعب» من تحت ويتعبّى بروحه.") +
+      accGroup("me", "حسابي الشخصي", "في كل فاتورة تختار أي حساب يطلع فيها: الشركة أو الشخصي. الشركة هي الأساس.") +
       '<div class="fgroup"><div class="gh">العملاء</div><div class="card">' +
       (S.clients.length ? S.clients.slice().sort((a, b) => clientName(a).localeCompare(clientName(b), "ar")).map((c) =>
         editClientId === c.id
@@ -442,6 +470,7 @@
   /* ---------- the choices sheet: choices first, «أخرى…» to type ---------- */
   const BANKS = [["بنك مسقط", "BANK MUSCAT"], ["بنك ظفار", "BANK DHOFAR"], ["البنك الوطني العُماني", "NATIONAL BANK OF OMAN"], ["صحار الدولي", "SOHAR INTERNATIONAL"],
     ["بنك عُمان العربي", "OMAN ARAB BANK"], ["البنك الأهلي", "AHLI BANK"], ["بنك نزوى", "BANK NIZWA"], ["بنك العز الإسلامي", "ALIZZ ISLAMIC BANK"], ["HSBC عُمان", "HSBC OMAN"]];
+  const ACC_NAMES = [["BOAD FOR TRADE AND BUSINESS SPC", "باسم الشركة"], ["MAAMAR MOOSA ALBATTASHI", "باسمك الشخصي"]];
   const CITIES = [["مسقط", "Muscat"], ["السيب", "Seeb"], ["بوشر", "Bausher"], ["مطرح", "Muttrah"], ["بركاء", "Barka"], ["صحار", "Sohar"], ["صلالة", "Salalah"],
     ["نزوى", "Nizwa"], ["صور", "Sur"], ["البريمي", "Al Buraimi"], ["عبري", "Ibri"], ["الرستاق", "Rustaq"], ["الدقم", "Duqm"], ["خصب", "Khasab"]];
   const SERVICES = [["فيديو تسويقي", "Marketing video"], ["فيديو تسويقي عمودي", "Vertical marketing video"], ["ريلز إنستقرام", "Instagram reel"],
@@ -584,6 +613,20 @@
         otherVals: { a: it.dAr, b: it.dEn } });
       if (!r) return;
       if (r.opt && r.opt.none) { it.dAr = ""; it.dEn = ""; } else { const v = r.opt || r.other; it.dAr = v.a || ""; it.dEn = v.b || ""; }
+    } else if (key === "acc") {
+      const cur = accOf(d), opt = (id) => { const a = accOf({ acc: id }); return { a: ACC_LABEL[id], b: accReady(a) ? accSub(a) : "ما تعبّى بعد — اختره وتكمّله الحين", id, sel: cur.id === id }; };
+      r = await pick({
+        title: "الحساب البنكي", options: [opt("co"), opt("me")], otherLabel: "حساب ثاني… اكتبه لهالفاتورة",
+        fields: [{ n: "bank", label: "البنك", ltr: true, auto: "characters" }, { n: "accName", label: "اسم الحساب", ltr: true, auto: "characters" },
+          { n: "accNo", label: "رقم الحساب", ltr: true, mode: "numeric" }],
+        otherVals: cur.id === "x" ? d.accX : {},
+        check: (v) => (!v.bank ? "اكتب اسم البنك" : !v.accName ? "اكتب اسم الحساب" : !v.accNo ? "اكتب رقم الحساب" : ""),
+      });
+      if (!r) return;
+      if (r.opt) {
+        if (!accReady(accOf({ acc: r.opt.id })) && !(await fillAcc(r.opt.id))) return renderForm();
+        d.acc = r.opt.id;
+      } else { d.acc = "x"; d.accX = r.other; }
     } else if (key === "discount") {
       const cur = toNum(d.discount);
       r = await pick({ title: "الخصم", options: [{ a: "بدون خصم", v: 0, sel: !cur }].concat([5, 10, 20, 25, 50].map((x) => ({ a: String(x), html: moneyUI(D.baisa(x)), v: x, sel: cur === x }))),
@@ -603,10 +646,15 @@
   }
   async function pickCompany(k) {
     const co = S.company, one = (field, label, o) => Object.assign({ keys: [field], fields: [Object.assign({ n: field, label: label, ltr: true }, o || {})] });
+    const bankP = (f, title) => Object.assign(one(f, "اسم البنك كما يطلع في الفاتورة", { auto: "characters" }), { title, list: BANKS.map(([a, b]) => ({ a, b, v: { [f]: b } })) });
+    const nameP = (f, title, names) => Object.assign(one(f, "اسم الحساب في البنك", { auto: "characters" }), { title, list: names.map(([a, b]) => ({ a, b, v: { [f]: a } })) });
     const P = {
-      bank: Object.assign(one("bank", "اسم البنك كما يطلع في الفاتورة", { auto: "characters" }), { title: "البنك", list: BANKS.map(([a, b]) => ({ a, b, v: { bank: b } })) }),
-      accName: Object.assign(one("accName", "اسم الحساب في البنك", { auto: "characters" }), { title: "اسم الحساب", list: [{ a: "BOAD FOR TRADE AND BUSINESS SPC", v: { accName: "BOAD FOR TRADE AND BUSINESS SPC" } }] }),
-      accNo: Object.assign(one("accNo", "رقم الحساب", { mode: "numeric" }), { title: "رقم الحساب", list: [] }),
+      bank: bankP("bank", "بنك الشركة"),
+      accName: nameP("accName", "اسم حساب الشركة", ACC_NAMES),
+      accNo: Object.assign(one("accNo", "رقم حساب الشركة", { mode: "numeric" }), { title: "رقم حساب الشركة", list: [] }),
+      meBank: bankP("meBank", "بنكك الشخصي"),
+      meAccName: nameP("meAccName", "اسم حسابك الشخصي", ACC_NAMES.slice().reverse()),
+      meAccNo: Object.assign(one("meAccNo", "رقم حسابك الشخصي", { mode: "numeric" }), { title: "رقم حسابك الشخصي", list: [] }),
       cr: Object.assign(one("cr", "رقم السجل التجاري", { mode: "numeric" }), { title: "السجل التجاري", list: [{ a: DEF_COMPANY.cr, v: { cr: DEF_COMPANY.cr } }] }),
       phone: Object.assign(one("phone", "رقم الهاتف", { mode: "tel" }), { title: "الهاتف", list: [{ a: DEF_COMPANY.phone, v: { phone: DEF_COMPANY.phone } }] }),
       email: Object.assign(one("email", "الإيميل", { type: "email" }), { title: "الإيميل", list: [{ a: DEF_COMPANY.email, v: { email: DEF_COMPANY.email } }] }),
@@ -618,15 +666,21 @@
       city: { title: "المدينة", keys: ["cityAr", "cityEn"], list: CITIES.map(([a, b]) => ({ a, b, v: { cityAr: a + " · سلطنة عُمان", cityEn: b + " · Sultanate of Oman" } })),
         fields: [{ n: "cityAr", label: "بالعربي" }, { n: "cityEn", label: "بالإنجليزي", ltr: true }] },
     }[k];
-    if (!P) return;
+    if (!P) return false;
     const same = (v) => P.keys.every((x) => (v[x] || "") === (co[x] || ""));
     const list = P.list.slice();
     const curV = {}; P.keys.forEach((x) => { curV[x] = co[x] || ""; });
     if (curV[P.keys[0]] && !list.some((o) => same(o.v))) list.unshift({ a: curV[P.keys[0]], b: P.keys[1] ? curV[P.keys[1]] : "", v: curV });
     list.forEach((o) => { o.sel = same(o.v); });
     const r = await pick({ title: P.title, options: list, fields: P.fields, otherVals: curV, hint: P.hint });
-    if (!r) return;
+    if (!r) return false;
     Object.assign(co, r.opt ? r.opt.v : r.other); save(); renderSettings();
+    return true;
+  }
+  /* an account picked on an invoice but not filled in yet: ask for each missing piece, one list at a time */
+  async function fillAcc(id) {
+    for (const k of ACC_KEYS[id]) if (!S.company[k] && !(await pickCompany(k))) return false;
+    return true;
   }
   /* ---------- import / export ---------- */
   async function doImport(file) {
