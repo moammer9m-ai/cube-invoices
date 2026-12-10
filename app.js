@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const D = window.CubeDoc;
-  const KEY = "cube-invoices-v1", ZKEY = "cube-invoices-zain", VERSION = "1.0";
+  const KEY = "cube-invoices-v1", ZKEY = "cube-invoices-zain", VERSION = "1.1";
   const MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
   const DEF_COMPANY = {
     nameAr: "شركة بُعد للتجارة والأعمال", nameEn: "BOAD Trade & Business SPC", cr: "1590517",
@@ -132,6 +132,7 @@
     const b = $(id + " .sheet-body"); if (b) b.scrollTop = 0;
   }
   function closeSheet(id) {
+    if (pk && id !== "#sh-pick") endPick(null);
     $(id).classList.remove("on"); $(id).inert = true;
     if (!$$(".sheet.on").length) $("#scrim").classList.remove("on");
     if (document.activeElement) document.activeElement.blur();
@@ -286,53 +287,61 @@
     opts = opts || {};
     const attrs = ' data-k="' + k + '" placeholder="' + esc(ph) + '"' + (opts.ltr ? ' dir="ltr"' : "") + (opts.mode ? ' inputmode="' + opts.mode + '"' : "") +
       (opts.auto ? ' autocapitalize="' + opts.auto + '"' : "");
-    return '<label class="field">' + (opts.area ? "<textarea" + attrs + ">" + esc(val) + "</textarea>" : '<input type="' + (opts.type || "text") + '"' + attrs + ' value="' + esc(val) + '">') +
+    return '<label class="field">' + (opts.top ? '<span class="tl">' + esc(opts.top) + "</span>" : "") + (opts.area ? "<textarea" + attrs + ">" + esc(val) + "</textarea>" : '<input type="' + (opts.type || "text") + '"' + attrs + ' value="' + esc(val) + '">') +
       (opts.lab ? '<span class="lab">' + esc(opts.lab) + "</span>" : "") + "</label>";
+  }
+  /* every field is a row: its name on top, the value under it; a tap opens the choices */
+  function prow(key, label, valHTML, sub, empty, opts) {
+    opts = opts || {};
+    return '<button class="prow" data-pick="' + esc(key) + '"><span class="pl">' + esc(label) + "</span>" +
+      (valHTML ? '<span class="pv">' + valHTML + "</span>" : '<span class="pv blank' + (opts.soft ? " soft" : "") + '">' + esc(empty || "اختر") + "</span>") +
+      (sub ? '<span class="ps' + (opts.miss ? " miss" : "") + '" dir="auto">' + esc(sub) + "</span>" : "") + '<span class="chev" aria-hidden="true">‹</span></button>';
+  }
+  function amountChips(cur) {
+    const seen = new Set(), list = [];
+    recent().forEach((i) => { const a = +i.amount; if (a > 0 && !seen.has(a) && list.length < 5) { seen.add(a); list.push(a); } });
+    [100, 150, 200, 250, 300, 500].forEach((a) => { if (!seen.has(a) && list.length < 7) { seen.add(a); list.push(a); } });
+    list.sort((a, b) => a - b);
+    const c = toNum(cur);
+    return '<div class="chips">' + list.map((a) => '<button data-amt="' + a + '"' + (a === c ? ' class="on"' : "") + ">" + moneyUI(D.baisa(a)) + "</button>").join("") + "</div>";
   }
   function renderForm() {
     const d = draft;
-    const opts = S.clients.slice().sort((a, b) => clientName(a).localeCompare(clientName(b), "ar"))
-      .map((c) => '<option value="' + esc(c.id) + '"' + (c.id === d.clientId ? " selected" : "") + ">" + esc(clientName(c)) + "</option>").join("");
-    const keepNo = previewNo();
+    const c = d.clientId && d.clientId !== "__new" ? client(d.clientId) : null;
+    const newName = d.clientId === "__new" ? (d.newClient.ar || d.newClient.en || "").trim() : "";
+    const cName = c ? clientName(c) : newName;
+    const cSub = c ? (c.en && c.en !== c.ar ? c.en : "") : newName ? "عميل جديد" + (d.newClient.en && d.newClient.en !== newName ? " · " + d.newClient.en : "") : "";
+    const enSub = (v) => (d.english ? v || "ناقص بالإنجليزي" : "");
+    const disc = toNum(d.discount);
     $("#f-body").innerHTML =
-      '<div class="fgroup"><div class="gh">العميل</div><div class="card"><label class="field"><select data-k="clientId">' +
-      (d.clientId === "" ? '<option value="" selected disabled>اختر العميل</option>' : "") + opts +
-      '<option value="__new"' + (d.clientId === "__new" ? " selected" : "") + ">＋ عميل جديد</option></select></label>" +
-      (d.clientId === "__new"
-        ? fieldHTML("nc.ar", d.newClient.ar, "اسم العميل بالعربي") + fieldHTML("nc.en", d.newClient.en, "Client name in English", { ltr: true, auto: "words" }) +
-          fieldHTML("nc.vatin", d.newClient.vatin, "الرقم الضريبي للعميل (إذا عنده)", { ltr: true, auto: "characters" })
-        : "") +
-      "</div>" + (d.clientId === "__new" ? '<div class="gf">الاسم الإنجليزي يدخل في اسم ملف الـPDF.</div>' : "") + "</div>" +
+      '<div class="fgroup"><div class="card">' + prow("client", "العميل", esc(cName), cSub, "اختر العميل") + "</div></div>" +
 
-      '<div class="fgroup"><div class="gh">العمل</div><div class="card">' +
-      fieldHTML("titleAr", d.titleAr, "وصف قصير للعمل") +
-      '<label class="field"><input type="date" data-k="workDate" value="' + esc(d.workDate) + '"><span class="lab">تاريخ التنفيذ</span></label>' +
-      '</div><div class="gf" id="f-no" dir="ltr" style="text-align:right">' + esc(keepNo) + "</div></div>" +
+      '<div class="fgroup"><div class="card">' +
+      prow("title", "وصف العمل", esc(d.titleAr), enSub(d.titleEn), "اختر", { miss: d.english && !d.titleEn }) +
+      '<label class="field"><span class="tl">تاريخ التنفيذ</span><input type="date" data-k="workDate" value="' + esc(d.workDate) + '"></label>' +
+      '</div><div class="gf" id="f-no" dir="ltr" style="text-align:right">' + esc(previewNo()) + "</div></div>" +
 
       '<div class="fgroup"><div class="gh"><span>البنود</span><span>بدون أسعار، الإجمالي بس</span></div>' +
       d.items.map((it, n) =>
         '<div class="item-card"><div class="ih"><span>بند ' + (n + 1) + "</span>" + (d.items.length > 1 ? '<button data-rm="' + n + '">حذف</button>' : "") + "</div>" +
-        fieldHTML("it." + n + ".tAr", it.tAr, "عنوان البند") + fieldHTML("it." + n + ".dAr", it.dAr, "التفاصيل (اختياري)", { area: true }) +
-        (d.english ? '<div class="en">' + fieldHTML("it." + n + ".tEn", it.tEn, "Item title", { ltr: true }) +
-          fieldHTML("it." + n + ".dEn", it.dEn, "Details (optional)", { ltr: true, area: true }) + "</div>" : "") +
+        prow("it." + n + ".t", "البند", esc(it.tAr), it.tAr ? enSub(it.tEn) : "", n === 0 ? "نفس وصف العمل" : "اختر", { soft: n === 0, miss: d.english && it.tAr && !it.tEn }) +
+        prow("it." + n + ".d", "التفاصيل", esc(it.dAr), it.dAr && d.english ? it.dEn || "ناقص بالإنجليزي" : "", "بدون تفاصيل", { soft: true, miss: d.english && it.dAr && !it.dEn }) +
         "</div>").join("") +
       '<button class="add" data-act="add-item"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>بند</button></div>' +
 
-      '<div class="fgroup"><div class="gh">المبلغ</div><div class="card"><label class="field money-in"><input data-k="amount" inputmode="decimal" placeholder="0" value="' + esc(d.amount) +
-      '"><svg class="omr" viewBox="0 0 741.36 415.06"><use href="#omr"/></svg></label>' +
-      fieldHTML("discount", d.discount, "خصم (اختياري)", { mode: "decimal", ltr: true }) + "</div>" +
+      '<div class="fgroup"><div class="card"><label class="field"><span class="tl">المبلغ</span><span class="money-in"><input data-k="amount" inputmode="decimal" placeholder="اكتب أو اختر" value="' +
+      esc(d.amount) + '"><svg class="omr" viewBox="0 0 741.36 415.06"><use href="#omr"/></svg></span></label>' + amountChips(d.amount) +
+      prow("discount", "الخصم", disc > 0 ? moneyUI(D.baisa(disc)) : "", "", "بدون خصم", { soft: true }) + "</div>" +
       '<div class="gf" id="f-total"></div></div>' +
 
       '<div class="fgroup"><div class="gh">الدفع في عرض السعر</div><div class="seg" id="f-plan" style="margin:0;grid-template-columns:1fr 1fr"><button data-plan="once" class="' + (d.payPlan !== "half" ? "on" : "") +
       '">دفعة وحدة</button><button data-plan="half" class="' + (d.payPlan === "half" ? "on" : "") + '">نص مقدّم ونص بعدين</button></div></div>' +
 
-      '<div class="fgroup"><div class="gh">ملاحظة (اختياري)</div><div class="card">' + fieldHTML("noteAr", d.noteAr, "تطلع تحت المبلغ في الملف", { area: true }) +
-      (d.english ? fieldHTML("noteEn", d.noteEn, "Note in English", { ltr: true, area: true }) : "") + "</div></div>" +
+      '<div class="fgroup"><div class="card">' + prow("note", "ملاحظة تحت المبلغ", esc(d.noteAr), d.noteAr && d.english ? d.noteEn || "ناقص بالإنجليزي" : "", "بدون ملاحظة", { soft: true, miss: d.english && d.noteAr && !d.noteEn }) + "</div></div>" +
 
       '<div class="fgroup"><div class="toggle-row"><span>نسخة إنجليزية</span><label class="switch"><input type="checkbox" data-k="english"' + (d.english ? " checked" : "") +
       "><i></i></label></div>" +
-      (d.english ? '<div class="card" style="margin-top:10px">' + fieldHTML("titleEn", d.titleEn, "Short description of the work", { ltr: true }) + "</div>" +
-        '<div class="gf">اكتب عنوان كل بند بالإنجليزي في بطاقته فوق.</div>' : '<div class="gf">فعّلها إذا العميل يبغى الفاتورة بالإنجليزي.</div>') + "</div>";
+      '<div class="gf">' + (d.english ? "الخيارات الجاهزة فيها الإنجليزي. اللي تكتبه بنفسك من «أخرى» اكتب له الإنجليزي بعد." : "فعّلها إذا العميل يبغى الفاتورة بالإنجليزي.") + "</div></div>";
     updateTotal();
   }
   function previewNo() {
@@ -395,17 +404,20 @@
   let editClientId = null;
   function renderSettings() {
     const co = S.company;
-    const f = (k, ph, o) => fieldHTML("co." + k, co[k] || "", ph, o);
     const used = new Set(S.invoices.map((i) => i.clientId));
+    const bank = BANKS.find(([, en]) => en === co.bank);
+    const city = (co.cityAr || "").replace(/\s*·\s*سلطنة عُمان$/, "");
     $("#st-body").innerHTML =
       '<div class="fgroup"><div class="gh">الحساب البنكي — يطلع في الفاتورة</div><div class="card">' +
-      f("accName", "اسم الحساب", { ltr: true, auto: "characters" }) + f("bank", "البنك", { ltr: true, auto: "characters" }) + f("accNo", "رقم الحساب", { ltr: true, mode: "numeric" }) +
-      "</div>" + (co.accNo ? "" : '<div class="gf">فاضي؟ استورد ملف بيانات مكعب تحت، أو اكتبه بنفسك.</div>') + "</div>" +
+      prow("co.bank", "البنك", esc(bank ? bank[0] : co.bank), bank ? bank[1] : "", "اختر البنك") +
+      prow("co.accName", "اسم الحساب", co.accName ? '<span dir="ltr">' + esc(co.accName) + "</span>" : "", "", "اختر") +
+      prow("co.accNo", "رقم الحساب", co.accNo ? '<span dir="ltr">' + esc(co.accNo) + "</span>" : "", "", "اكتب الرقم") +
+      "</div>" + (co.accNo ? "" : '<div class="gf">أسهل شي: استورد «ملف بيانات مكعب» من تحت ويتعبّى كل شي بروحه.</div>') + "</div>" +
       '<div class="fgroup"><div class="gh">العملاء</div><div class="card">' +
       (S.clients.length ? S.clients.slice().sort((a, b) => clientName(a).localeCompare(clientName(b), "ar")).map((c) =>
         editClientId === c.id
-          ? '<div class="client-new">' + fieldHTML("cl.ar", c.ar || "", "الاسم بالعربي") + fieldHTML("cl.en", c.en || "", "Name in English", { ltr: true }) +
-            fieldHTML("cl.vatin", c.vatin || "", "الرقم الضريبي (اختياري)", { ltr: true }) +
+          ? '<div class="client-new">' + fieldHTML("cl.ar", c.ar || "", "", { top: "الاسم بالعربي" }) + fieldHTML("cl.en", c.en || "", "", { top: "الاسم بالإنجليزي", ltr: true }) +
+            fieldHTML("cl.vatin", c.vatin || "", "", { top: "الرقم الضريبي (اختياري)", ltr: true }) +
             '<div class="btns two" style="padding:8px 16px 12px"><button class="btn soft" data-act="client-done">تم</button>' +
             (used.has(c.id) ? '<button class="btn danger" disabled>عليه فواتير</button>' : '<button class="btn danger" data-act="client-del">حذف</button>') + "</div></div>"
           : '<button class="st-client" data-client="' + esc(c.id) + '"><span>' + esc(clientName(c)) + '</span><span class="chev">‹</span><small dir="ltr" style="text-align:right">' +
@@ -413,10 +425,13 @@
         : '<div class="cell"><span class="k" style="color:var(--fg2)">العملاء ينضافون من «فاتورة جديدة».</span></div>') +
       "</div></div>" +
       '<div class="fgroup"><div class="gh">بيانات الشركة في الملف</div><div class="card">' +
-      f("nameAr", "اسم الشركة بالعربي") + f("nameEn", "Company name", { ltr: true }) + f("cr", "السجل التجاري", { ltr: true, mode: "numeric" }) +
-      f("cityAr", "المدينة بالعربي") + f("cityEn", "City", { ltr: true }) + f("phone", "الهاتف", { ltr: true, mode: "tel" }) +
-      f("email", "الإيميل", { ltr: true, type: "email" }) + f("insta", "إنستقرام", { ltr: true }) +
-      f("signAr", "اسم المفوّض بالعربي") + f("signEn", "Authorised name", { ltr: true }) +
+      prow("co.name", "اسم الشركة", esc(co.nameAr), co.nameEn, "اختر") +
+      prow("co.cr", "السجل التجاري", co.cr ? '<span dir="ltr">' + esc(co.cr) + "</span>" : "", "", "اختر") +
+      prow("co.city", "المدينة", esc(city), (co.cityEn || "").replace(/\s*·\s*Sultanate of Oman$/, ""), "اختر") +
+      prow("co.phone", "الهاتف", co.phone ? '<span dir="ltr">' + esc(co.phone) + "</span>" : "", "", "اختر") +
+      prow("co.email", "الإيميل", co.email ? '<span dir="ltr">' + esc(co.email) + "</span>" : "", "", "اختر") +
+      prow("co.insta", "إنستقرام", co.insta ? '<span dir="ltr">' + esc(co.insta) + "</span>" : "", "", "اختر") +
+      prow("co.sign", "الاسم المطبوع في عرض السعر", esc(co.signAr), co.signEn, "اختر") +
       '</div><div class="gf">الاسم يطلع مطبوع في عرض السعر بس، بدون توقيع.</div></div>' +
       '<div class="fgroup"><div class="gh">البيانات</div><div class="btns"><button class="btn plain" data-act="import">استورد ملف</button>' +
       '<button class="btn plain" data-act="export">نسخة احتياطية</button></div>' +
@@ -424,6 +439,195 @@
       '<div class="about">فواتير مكعب · الإصدار ' + VERSION + "<br>" + countInv(S.invoices.length) + " · " + S.clients.length + " عميل" + (zainOK ? " · خط زين" : "") + "</div>";
   }
 
+  /* ---------- the choices sheet: choices first, «أخرى…» to type ---------- */
+  const BANKS = [["بنك مسقط", "BANK MUSCAT"], ["بنك ظفار", "BANK DHOFAR"], ["البنك الوطني العُماني", "NATIONAL BANK OF OMAN"], ["صحار الدولي", "SOHAR INTERNATIONAL"],
+    ["بنك عُمان العربي", "OMAN ARAB BANK"], ["البنك الأهلي", "AHLI BANK"], ["بنك نزوى", "BANK NIZWA"], ["بنك العز الإسلامي", "ALIZZ ISLAMIC BANK"], ["HSBC عُمان", "HSBC OMAN"]];
+  const CITIES = [["مسقط", "Muscat"], ["السيب", "Seeb"], ["بوشر", "Bausher"], ["مطرح", "Muttrah"], ["بركاء", "Barka"], ["صحار", "Sohar"], ["صلالة", "Salalah"],
+    ["نزوى", "Nizwa"], ["صور", "Sur"], ["البريمي", "Al Buraimi"], ["عبري", "Ibri"], ["الرستاق", "Rustaq"], ["الدقم", "Duqm"], ["خصب", "Khasab"]];
+  const SERVICES = [["فيديو تسويقي", "Marketing video"], ["فيديو تسويقي عمودي", "Vertical marketing video"], ["ريلز إنستقرام", "Instagram reel"],
+    ["تغطية فعالية", "Event coverage"], ["تصوير فوتوغرافي", "Photography"], ["تصوير جوي بالدرون", "Drone aerial filming"], ["فيلم تعريفي", "Corporate film"],
+    ["حلقة بودكاست", "Podcast episode"], ["موشن جرافيك", "Motion graphics"], ["مونتاج فيديو", "Video editing"], ["إدارة حسابات التواصل", "Social media management"],
+    ["إعادة تصوير", "Re-shoot"]];
+  const CHECK = '<svg class="ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const recent = () => S.invoices.slice().sort((a, b) => (b.workDate || "").localeCompare(a.workDate || ""));
+  function uniq(list) {
+    const seen = new Set();
+    return list.filter((o) => { const k = String(o.a || "").trim(); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  }
+  function titleOptions(cur) {
+    const hist = [];
+    recent().forEach((i) => { (i.items || []).forEach((x) => hist.push({ a: x.tAr, b: x.tEn, dA: x.dAr, dB: x.dEn })); hist.push({ a: i.titleAr, b: i.titleEn }); });
+    const h = uniq(hist).slice(0, 12), have = new Set(h.map((o) => o.a.trim()));
+    const out = (h.length ? [{ h: "استخدمتها قبل" }].concat(h) : []).concat([{ h: "خدمات مكعب" }], SERVICES.map(([a, b]) => ({ a, b })).filter((o) => !have.has(o.a)));
+    out.forEach((o) => { if (!o.h) o.sel = o.a.trim() === String(cur || "").trim(); });
+    return out;
+  }
+  function textOptions(noneLabel, cur, hist) {
+    const out = [{ a: noneLabel, none: true, sel: !String(cur || "").trim() }].concat(uniq(hist).slice(0, 10));
+    out.forEach((o) => { if (!o.none) o.sel = o.a.trim() === String(cur || "").trim(); });
+    return out;
+  }
+
+  let pk = null;
+  function pick(spec) {
+    return new Promise((resolve) => {
+      if (pk) endPick(null);
+      const parent = $$(".sheet.on").filter((x) => x.id !== "sh-pick").pop() || null;
+      pk = { spec, resolve, parent, q: "", writing: false };
+      if (parent) { parent.classList.add("behind"); parent.inert = true; }
+      $("#pk-title").textContent = spec.title;
+      const hasOpts = spec.options.some((o) => !o.h);
+      renderPick(!hasOpts);
+      $("#sh-pick").inert = false; $("#scrim").classList.add("on"); $("#sh-pick").classList.add("on");
+      $("#pk-body").scrollTop = 0;
+      if (!hasOpts) setTimeout(() => { const f = $("#pk-body [data-pkf]"); if (f) f.focus(); }, 350);
+    });
+  }
+  function endPick(result) {
+    if (!pk) return;
+    const p = pk; pk = null;
+    $("#sh-pick").classList.remove("on"); $("#sh-pick").inert = true;
+    if (p.parent) { p.parent.classList.remove("behind"); p.parent.inert = false; }
+    if (!$$(".sheet.on").length) $("#scrim").classList.remove("on");
+    if (document.activeElement) document.activeElement.blur();
+    p.resolve(result);
+  }
+  function renderPick(writing) {
+    const s = pk.spec; pk.writing = writing;
+    $("#pk-done").style.visibility = writing ? "visible" : "hidden";
+    const nOpts = s.options.filter((o) => !o.h).length;
+    if (writing) {
+      const v = s.otherVals || {};
+      $("#pk-body").innerHTML = '<div class="fgroup"><div class="card">' + s.fields.map((f) =>
+        '<label class="field"><span class="tl">' + esc(f.label) + "</span>" +
+        (f.area ? '<textarea data-pkf="' + f.n + '"' + (f.ltr ? ' dir="ltr"' : "") + ">" + esc(v[f.n] || "") + "</textarea>"
+          : '<input data-pkf="' + f.n + '"' + (f.ltr ? ' dir="ltr"' : "") + (f.mode ? ' inputmode="' + f.mode + '"' : "") + (f.auto ? ' autocapitalize="' + f.auto + '"' : "") +
+            (f.type ? ' type="' + f.type + '"' : "") + ' enterkeyhint="done" value="' + esc(v[f.n] || "") + '">') + "</label>").join("") +
+        "</div>" + (s.hint ? '<div class="gf">' + esc(s.hint) + "</div>" : "") + "</div>" +
+        '<div class="btns" style="margin-top:18px"><button class="btn" data-act="pk-done">تم</button>' +
+        (nOpts ? '<button class="btn plain" data-act="pk-list">رجوع للخيارات</button>' : "") + "</div>";
+      return;
+    }
+    $("#pk-body").innerHTML = (nOpts > 7 ? '<div class="pk-search"><input type="search" data-pks placeholder="ابحث" enterkeyhint="search" value="' + esc(pk.q) + '"></div>' : "") +
+      '<div id="pk-list"></div>';
+    renderPickList();
+  }
+  function renderPickList() {
+    const s = pk.spec, q = pk.q.trim().toLowerCase();
+    const groups = [{ h: "", items: [] }];
+    s.options.forEach((o, i) => {
+      if (o.h) groups.push({ h: o.h, items: [] });
+      else if (!q || (String(o.a || "") + " " + String(o.b || "")).toLowerCase().includes(q)) groups[groups.length - 1].items.push([o, i]);
+    });
+    let html = "";
+    groups.forEach((g) => {
+      if (!g.items.length) return;
+      html += (g.h ? '<div class="pk-h">' + esc(g.h) + "</div>" : '<div class="pk-gap"></div>') + '<div class="card">' +
+        g.items.map(([o, i]) => '<button class="pk-opt' + (o.sel ? " sel" : "") + (o.none ? " none" : "") + '" data-pk="' + i + '"><span class="t">' + (o.html || esc(o.a)) + "</span>" +
+          (o.b ? '<small dir="auto">' + esc(o.b) + "</small>" : "") + (o.sel ? CHECK : "") + "</button>").join("") + "</div>";
+    });
+    if (!html && q) html = '<div class="gf" style="margin-top:18px">ما لقيت «' + esc(pk.q.trim()) + '» — اضغط تحت واكتبها.</div>';
+    html += '<div class="pk-gap"></div><div class="card"><button class="pk-opt other" data-pk="other"><span class="t">' + esc(s.otherLabel || "أخرى… اكتب بنفسك") + "</span></button></div>";
+    $("#pk-list").innerHTML = html;
+  }
+  function pickDone() {
+    if (!pk || !pk.writing) return;
+    const s = pk.spec, vals = {};
+    $$("#pk-body [data-pkf]").forEach((el) => { vals[el.dataset.pkf] = el.value.trim(); });
+    const err = s.check ? s.check(vals) : !s.allowEmpty && !vals[s.fields[0].n] ? "اكتبها أول" : "";
+    if (err) { toast(err); return; }
+    endPick({ other: vals });
+  }
+
+  /* what each row offers */
+  const AR = /[؀-ۿ]/;
+  async function openPick(key) {
+    const d = draft, co = S.company;
+    if (key.startsWith("co.")) return pickCompany(key.slice(3));
+    if (!d) return;
+    let r;
+    if (key === "client") {
+      const cs = S.clients.slice().sort((a, b) => clientName(a).localeCompare(clientName(b), "ar"));
+      r = await pick({
+        title: "العميل", otherLabel: "＋ عميل جديد",
+        options: cs.map((c) => ({ a: clientName(c), b: c.en && c.en !== c.ar ? c.en : "", id: c.id, sel: c.id === d.clientId })),
+        fields: [{ n: "ar", label: "اسم العميل بالعربي" }, { n: "en", label: "الاسم بالإنجليزي — يدخل في اسم الملف", ltr: true, auto: "words" },
+          { n: "vatin", label: "الرقم الضريبي (إذا عنده)", ltr: true, auto: "characters" }],
+        otherVals: d.clientId === "__new" ? d.newClient : {},
+        check: (v) => (!v.ar && !v.en ? "اكتب اسم العميل" : !v.en || AR.test(v.en) ? "اكتب الاسم بالإنجليزي بعد" : ""),
+      });
+      if (!r) return;
+      if (r.opt) d.clientId = r.opt.id;
+      else {
+        const same = S.clients.find((c) => (r.other.ar && c.ar === r.other.ar) || (c.en || "").toLowerCase() === r.other.en.toLowerCase());
+        if (same) { d.clientId = same.id; toast("هذا العميل موجود — اخترته لك"); }
+        else { d.clientId = "__new"; d.newClient = { ar: r.other.ar, en: r.other.en, vatin: r.other.vatin }; }
+      }
+    } else if (key === "title") {
+      r = await pick({ title: "وصف العمل", options: titleOptions(d.titleAr),
+        fields: [{ n: "a", label: "وصف قصير للعمل" }, { n: "b", label: "بالإنجليزي (اختياري)", ltr: true }], otherVals: { a: d.titleAr, b: d.titleEn } });
+      if (!r) return;
+      const v = r.opt || r.other; d.titleAr = v.a || ""; d.titleEn = v.b || "";
+    } else if (/^it\.\d+\.t$/.test(key)) {
+      const it = d.items[+key.split(".")[1]];
+      r = await pick({ title: "البند", options: titleOptions(it.tAr),
+        fields: [{ n: "a", label: "عنوان البند" }, { n: "b", label: "بالإنجليزي (اختياري)", ltr: true }], otherVals: { a: it.tAr, b: it.tEn } });
+      if (!r) return;
+      const v = r.opt || r.other; it.tAr = v.a || ""; it.tEn = v.b || "";
+      if (r.opt && r.opt.dA && !it.dAr) { it.dAr = r.opt.dA; it.dEn = r.opt.dB || ""; }
+    } else if (/^it\.\d+\.d$/.test(key)) {
+      const it = d.items[+key.split(".")[1]];
+      const hist = [];
+      recent().forEach((i) => (i.items || []).forEach((x) => { if (x.dAr) (x.tAr === it.tAr ? hist.unshift : hist.push).call(hist, { a: x.dAr, b: x.dEn }); }));
+      r = await pick({ title: "تفاصيل البند", options: textOptions("بدون تفاصيل", it.dAr, hist), allowEmpty: true,
+        fields: [{ n: "a", label: "التفاصيل", area: true }].concat(d.english ? [{ n: "b", label: "Details in English", ltr: true, area: true }] : []),
+        otherVals: { a: it.dAr, b: it.dEn } });
+      if (!r) return;
+      if (r.opt && r.opt.none) { it.dAr = ""; it.dEn = ""; } else { const v = r.opt || r.other; it.dAr = v.a || ""; it.dEn = v.b || ""; }
+    } else if (key === "discount") {
+      const cur = toNum(d.discount);
+      r = await pick({ title: "الخصم", options: [{ a: "بدون خصم", v: 0, sel: !cur }].concat([5, 10, 20, 25, 50].map((x) => ({ a: String(x), html: moneyUI(D.baisa(x)), v: x, sel: cur === x }))),
+        fields: [{ n: "a", label: "قيمة الخصم بالريال", ltr: true, mode: "decimal" }], otherVals: { a: cur ? String(cur) : "" },
+        check: (v) => (toNum(v.a) > 0 ? "" : "اكتب قيمة الخصم") });
+      if (!r) return;
+      const x = r.opt ? r.opt.v : toNum(r.other.a); d.discount = x > 0 ? String(x) : "";
+    } else if (key === "note") {
+      const hist = recent().map((i) => ({ a: i.noteAr, b: i.noteEn }));
+      r = await pick({ title: "ملاحظة تحت المبلغ", options: textOptions("بدون ملاحظة", d.noteAr, hist), allowEmpty: true,
+        fields: [{ n: "a", label: "الملاحظة", area: true }].concat(d.english ? [{ n: "b", label: "Note in English", ltr: true, area: true }] : []),
+        otherVals: { a: d.noteAr, b: d.noteEn } });
+      if (!r) return;
+      if (r.opt && r.opt.none) { d.noteAr = ""; d.noteEn = ""; } else { const v = r.opt || r.other; d.noteAr = v.a || ""; d.noteEn = v.b || ""; }
+    } else return;
+    renderForm();
+  }
+  async function pickCompany(k) {
+    const co = S.company, one = (field, label, o) => Object.assign({ keys: [field], fields: [Object.assign({ n: field, label: label, ltr: true }, o || {})] });
+    const P = {
+      bank: Object.assign(one("bank", "اسم البنك كما يطلع في الفاتورة", { auto: "characters" }), { title: "البنك", list: BANKS.map(([a, b]) => ({ a, b, v: { bank: b } })) }),
+      accName: Object.assign(one("accName", "اسم الحساب في البنك", { auto: "characters" }), { title: "اسم الحساب", list: [{ a: "BOAD FOR TRADE AND BUSINESS SPC", v: { accName: "BOAD FOR TRADE AND BUSINESS SPC" } }] }),
+      accNo: Object.assign(one("accNo", "رقم الحساب", { mode: "numeric" }), { title: "رقم الحساب", list: [] }),
+      cr: Object.assign(one("cr", "رقم السجل التجاري", { mode: "numeric" }), { title: "السجل التجاري", list: [{ a: DEF_COMPANY.cr, v: { cr: DEF_COMPANY.cr } }] }),
+      phone: Object.assign(one("phone", "رقم الهاتف", { mode: "tel" }), { title: "الهاتف", list: [{ a: DEF_COMPANY.phone, v: { phone: DEF_COMPANY.phone } }] }),
+      email: Object.assign(one("email", "الإيميل", { type: "email" }), { title: "الإيميل", list: [{ a: DEF_COMPANY.email, v: { email: DEF_COMPANY.email } }] }),
+      insta: Object.assign(one("insta", "حساب إنستقرام"), { title: "إنستقرام", list: [{ a: DEF_COMPANY.insta, v: { insta: DEF_COMPANY.insta } }] }),
+      name: { title: "اسم الشركة", keys: ["nameAr", "nameEn"], list: [{ a: DEF_COMPANY.nameAr, b: DEF_COMPANY.nameEn, v: { nameAr: DEF_COMPANY.nameAr, nameEn: DEF_COMPANY.nameEn } }],
+        fields: [{ n: "nameAr", label: "الاسم بالعربي" }, { n: "nameEn", label: "الاسم بالإنجليزي", ltr: true }] },
+      sign: { title: "الاسم المطبوع", keys: ["signAr", "signEn"], list: [{ a: DEF_COMPANY.signAr, b: DEF_COMPANY.signEn, v: { signAr: DEF_COMPANY.signAr, signEn: DEF_COMPANY.signEn } }],
+        fields: [{ n: "signAr", label: "الاسم بالعربي" }, { n: "signEn", label: "الاسم بالإنجليزي", ltr: true }], hint: "يطلع مطبوع تحت خانة التوقيع في عرض السعر. ما فيه صورة توقيع." },
+      city: { title: "المدينة", keys: ["cityAr", "cityEn"], list: CITIES.map(([a, b]) => ({ a, b, v: { cityAr: a + " · سلطنة عُمان", cityEn: b + " · Sultanate of Oman" } })),
+        fields: [{ n: "cityAr", label: "بالعربي" }, { n: "cityEn", label: "بالإنجليزي", ltr: true }] },
+    }[k];
+    if (!P) return;
+    const same = (v) => P.keys.every((x) => (v[x] || "") === (co[x] || ""));
+    const list = P.list.slice();
+    const curV = {}; P.keys.forEach((x) => { curV[x] = co[x] || ""; });
+    if (curV[P.keys[0]] && !list.some((o) => same(o.v))) list.unshift({ a: curV[P.keys[0]], b: P.keys[1] ? curV[P.keys[1]] : "", v: curV });
+    list.forEach((o) => { o.sel = same(o.v); });
+    const r = await pick({ title: P.title, options: list, fields: P.fields, otherVals: curV, hint: P.hint });
+    if (!r) return;
+    Object.assign(co, r.opt ? r.opt.v : r.other); save(); renderSettings();
+  }
   /* ---------- import / export ---------- */
   async function doImport(file) {
     let data;
@@ -461,7 +665,23 @@
     const pb = t.closest("#f-plan button"); if (pb) { draft.payPlan = pb.dataset.plan; $$("#f-plan button").forEach((b) => b.classList.toggle("on", b === pb)); return; }
     const rm = t.closest("[data-rm]"); if (rm) { draft.items.splice(+rm.dataset.rm, 1); return renderForm(); }
     const cl = t.closest("[data-client]"); if (cl) { editClientId = cl.dataset.client; return renderSettings(); }
-    const a = t.closest("[data-act]"); if (!a) { if (t.id === "scrim" && $("#sh-settings").classList.contains("on")) closeSheet("#sh-settings"); return; }
+    const pr = t.closest("[data-pick]"); if (pr) return openPick(pr.dataset.pick);
+    const po = t.closest("[data-pk]");
+    if (po && pk) {
+      if (po.dataset.pk !== "other") return endPick({ opt: pk.spec.options[+po.dataset.pk] });
+      if (pk.q.trim()) pk.spec.otherVals = Object.assign({}, pk.spec.otherVals, { [pk.spec.fields[0].n]: pk.q.trim() });
+      renderPick(true); const f = $("#pk-body [data-pkf]"); if (f) f.focus(); return;
+    }
+    const am = t.closest("[data-amt]");
+    if (am && draft) {
+      draft.amount = am.dataset.amt; const inp = $('#f-body [data-k="amount"]'); if (inp) inp.value = draft.amount;
+      $$("#f-body [data-amt]").forEach((b) => b.classList.toggle("on", b === am)); updateTotal(); return;
+    }
+    const a = t.closest("[data-act]");
+    if (!a) {
+      if (t.id === "scrim") { if (pk) endPick(null); else if ($("#sh-settings").classList.contains("on")) closeSheet("#sh-settings"); }
+      return;
+    }
     const i = inv(cur.id);
     switch (a.dataset.act) {
       case "new": return openForm(null);
@@ -484,6 +704,9 @@
           S.invoices = S.invoices.filter((x) => x.id !== i.id); save(); back(); toast("انحذفت");
         }
         return;
+      case "pk-cancel": return endPick(null);
+      case "pk-done": return pickDone();
+      case "pk-list": return renderPick(false);
       case "import": return $("#importFile").click();
       case "export": return doExport();
       case "client-done": editClientId = null; save(); return renderSettings();
@@ -493,6 +716,7 @@
   });
 
   document.addEventListener("input", (e) => {
+    if (e.target.matches && e.target.matches("[data-pks]") && pk) { pk.q = e.target.value; renderPickList(); return; }
     const k = e.target.dataset && e.target.dataset.k; if (!k) return;
     if (k.startsWith("co.")) { S.company[k.slice(3)] = e.target.value; save(); return; }
     if (k.startsWith("cl.")) { const c = client(editClientId); if (c) { c[k.slice(3)] = e.target.value; save(); } return; }
@@ -500,7 +724,7 @@
     if (e.target.type === "checkbox") return;
     setDraft(k, e.target.value);
     if (k === "workDate") { const el = $("#f-no"); if (el) el.textContent = previewNo(); }
-    if (k === "discount" || k === "amount") updateTotal();
+    if (k === "amount") { updateTotal(); const c = toNum(e.target.value); $$("#f-body [data-amt]").forEach((b) => b.classList.toggle("on", +b.dataset.amt === c)); }
   });
   document.addEventListener("change", (e) => {
     const t = e.target;
@@ -519,18 +743,26 @@
     }
   });
 
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && pk && e.target.matches && e.target.matches("input[data-pkf]")) { e.preventDefault(); pickDone(); }
+    if (e.key === "Escape" && pk) endPick(null);
+  });
   $("#v-home .scroll").addEventListener("scroll", (e) => { $("#v-home .nav").classList.toggle("solid", e.target.scrollTop > 38); }, { passive: true });
   $("#d-body").addEventListener("scroll", (e) => { $("#v-detail .nav").classList.toggle("solid", e.target.scrollTop > 4); }, { passive: true });
   window.addEventListener("resize", () => { if (cur.view === "detail") renderDetail(); });
 
   /* ---------- start ---------- */
   $("#v-detail").hidden = true;
-  ["#sh-form", "#sh-settings", "#viewer"].forEach((s) => { $(s).inert = true; });
+  ["#sh-form", "#sh-settings", "#sh-pick", "#viewer"].forEach((s) => { $(s).inert = true; });
   const standalone = window.navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   if (!standalone && /iPhone|iPad|iPod/.test(navigator.userAgent)) $("#install").hidden = false;
   ["img/brand-ar.png", "img/brand-en.png"].forEach((src) => { const im = new Image(); im.src = src; });
   fontLoads();
   renderHome();
   loadZain().then(() => { if (cur.view === "detail") renderDetail(); });
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    const hadOld = !!navigator.serviceWorker.controller; // a newer version took over: show it straight away
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadOld && !pk && !$$(".sheet.on").length) location.reload(); });
+    navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
+  }
 })();

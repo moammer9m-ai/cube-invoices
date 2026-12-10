@@ -1,5 +1,5 @@
 /* Keeps the app working with no internet: every file is cached on first open. */
-const CACHE = "cube-invoices-1.0";
+const CACHE = "cube-invoices-1.1";
 const FILES = ["./", "index.html", "app.css", "doc.css", "app.js", "doc.js", "manifest.webmanifest",
   "img/brand-ar.png", "img/brand-en.png", "img/icon-180.png", "img/icon-192.png", "img/icon-512.png",
   "fonts/IBMPlexSansArabic-Regular.woff", "fonts/IBMPlexSansArabic-SemiBold.woff", "fonts/IBMPlexSansArabic-Bold.woff"];
