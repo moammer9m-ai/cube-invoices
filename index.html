@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>فواتير مكعب</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الفواتير">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="icon" href="img/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="omr" viewBox="0 0 741.36 415.06"><path fill="currentColor" d="M259.9,219.89c-.63-49.2,11.44-95.41,35.76-137.75C331.7,19.4,371.24-.36,439.78,34.99c10.67,5.5,53.6,35.43,57.81,44.54,5.03,10.87-27.48,103.87-29.11,122.3-34.69-37.51-99.37-98.66-154.85-69.62-45.05,23.58-12.02,62.54,11.46,87.68h406.25l-39.14,70.23-289.2-2c-1.11,4.66.87,3.3,2.53,4.6,12.44,9.72,80.97,31.54,94.75,31.54l172.05,1.99-39.49,71.25H10.03l39.24-71.24h272.14l-37.11-36.13H69.33l39.23-70.23h151.33Z"/></symbol>
+</svg>
+
+<div id="app">
+  <!-- home -->
+  <section class="view" id="v-home" data-view="home">
+    <header class="nav">
+      <div class="nav-bar">
+        <button class="icon-btn" data-act="settings" aria-label="الإعدادات"><svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+        <div class="nav-title">الفواتير</div>
+        <button class="icon-btn tint" data-act="new" aria-label="فاتورة جديدة"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </header>
+    <main class="scroll">
+      <h1 class="large-title">الفواتير</h1>
+      <div id="install" class="install" hidden>
+        <b>ثبّته على الشاشة الرئيسية</b>
+        <span>من سفاري: زر المشاركة <svg viewBox="0 0 24 24" class="inl"><path d="M12 3v12M8 7l4-4 4 4M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg> ثم «إضافة إلى الشاشة الرئيسية».</span>
+      </div>
+      <div class="summary">
+        <div class="stat owe"><span>لك عند العملاء</span><b id="s-owe"></b><small id="s-owe-n"></small></div>
+        <div class="stat got"><span id="s-got-l">وصلك هالشهر</span><b id="s-got"></b><small id="s-got-n"></small></div>
+      </div>
+      <div class="seg" id="filter" role="tablist">
+        <button data-f="open" class="on">ما دفعت</button><button data-f="paid">مدفوعة</button><button data-f="all">الكل</button>
+      </div>
+      <div id="list" class="list"></div>
+      <div id="empty"></div>
+      <div class="foot-space"></div>
+    </main>
+  </section>
+
+  <!-- detail -->
+  <section class="view" id="v-detail" data-view="detail">
+    <header class="nav">
+      <div class="nav-bar">
+        <button class="back" data-act="back"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><span>الفواتير</span></button>
+        <div class="nav-title" id="d-navtitle"></div>
+        <button class="text-btn" data-act="edit">تعديل</button>
+      </div>
+    </header>
+    <main class="scroll" id="d-body"></main>
+  </section>
+</div>
+
+<!-- sheets -->
+<div class="scrim" id="scrim"></div>
+<section class="sheet" id="sh-form" aria-modal="true" role="dialog">
+  <header class="sheet-bar"><button class="text-btn" data-act="close-form">إلغاء</button><b id="f-title">فاتورة جديدة</b><button class="text-btn strong" data-act="save-form">حفظ</button></header>
+  <div class="sheet-body scroll" id="f-body"></div>
+</section>
+<section class="sheet" id="sh-settings" aria-modal="true" role="dialog">
+  <header class="sheet-bar"><span></span><b>الإعدادات</b><button class="text-btn strong" data-act="close-settings">تم</button></header>
+  <div class="sheet-body scroll" id="st-body"></div>
+</section>
+
+<!-- full-screen document -->
+<section class="viewer" id="viewer" aria-modal="true" role="dialog">
+  <header class="viewer-bar"><button class="text-btn" data-act="close-viewer">إغلاق</button><b id="vw-title"></b><button class="text-btn strong" data-act="viewer-share">PDF</button></header>
+  <div class="viewer-body" id="vw-body"></div>
+</section>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="print" aria-hidden="true"></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+
+<script src="doc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
